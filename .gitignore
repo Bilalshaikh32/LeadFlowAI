@@ -1,0 +1,25 @@
+# Secrets
+.env
+
+# Runtime artifacts (PRD Section 15)
+data/exports/*
+data/raw/*
+data/checkpoints/*
+data/logs/*
+!data/exports/.gitkeep
+!data/raw/.gitkeep
+!data/checkpoints/.gitkeep
+
+# Python
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+*.egg-info/
+
+# OS
+.DS_Store
+.coverage

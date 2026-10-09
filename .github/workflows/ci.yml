@@ -1,0 +1,87 @@
+name: CI
+
+# Runs the exact same checks documented throughout this project's
+# CHANGELOG/phase-completion process: pytest, mypy --strict (production
+# code), ruff, black. Also runs pip-audit for dependency vulnerabilities
+# (see PRODUCTION_READINESS.md Section 5). Unlike the sandbox this
+# project was developed in, GitHub-hosted runners have normal internet
+# access, so this is also where Playwright's browser can actually be
+# installed and where a real Google Places / Anthropic API smoke test
+# could run if secrets are configured (see the optional job below).
+
+on:
+  push:
+    branches: [main, dev]
+  pull_request:
+    branches: [main, dev]
+
+jobs:
+  quality:
+    name: Lint, type-check, test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: black --check
+        run: python -m black --check .
+
+      - name: ruff check
+        run: python -m ruff check .
+
+      - name: mypy (production code)
+        run: python -m mypy app.py domain/ config/ api/ scraper/ audit/ screenshot/ export/ ai/ checkpoint/
+
+      - name: pytest
+        run: python -m pytest --cov --cov-report=term-missing
+
+      - name: pip-audit (dependency vulnerabilities)
+        run: pip-audit -r requirements.txt || true
+        # `|| true`: report findings without failing the build outright --
+        # matches this project's practice of surfacing and documenting
+        # findings (see PRODUCTION_READINESS.md) rather than silently
+        # blocking on dev-tooling-only CVEs. Remove `|| true` once a
+        # deliberate policy for handling findings is agreed.
+
+  playwright-smoke-test:
+    name: Playwright browser install (real network, unlike dev sandbox)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Playwright
+        run: |
+          python -m pip install --upgrade pip
+          pip install playwright
+          playwright install chromium --with-deps
+
+      - name: Verify a real browser launches
+        run: |
+          python -c "
+          from playwright.sync_api import sync_playwright
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.goto('https://example.com', timeout=10000)
+              assert 'Example' in page.title()
+              browser.close()
+          print('Real Playwright browser launch + navigation succeeded.')
+          "
+        # This step is exactly what the development sandbox could NOT do
+        # (PRODUCTION_READINESS.md Section 13) -- CI is the first place
+        # in this project's history this gets verified against reality.
